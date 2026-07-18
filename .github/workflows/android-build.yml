@@ -21,14 +21,31 @@ jobs:
           distribution: temurin
           java-version: "17"
 
+      - name: Locate Gradle project root
+        id: locate
+        run: |
+          # Find the directory (anywhere in the repo) that contains settings.gradle.kts / settings.gradle
+          MATCH=$(find "$GITHUB_WORKSPACE" -maxdepth 4 \( -name "settings.gradle.kts" -o -name "settings.gradle" \) -print -quit)
+          if [ -z "$MATCH" ]; then
+            echo "::error::Could not find settings.gradle.kts anywhere in the repo (searched 4 levels deep)."
+            echo "Repo contents:"
+            find "$GITHUB_WORKSPACE" -maxdepth 4
+            exit 1
+          fi
+          PROJECT_DIR=$(dirname "$MATCH")
+          echo "Found Gradle project at: $PROJECT_DIR"
+          echo "project_dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
+
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v3
 
       - name: Grant execute permission (if wrapper present)
+        working-directory: ${{ steps.locate.outputs.project_dir }}
         run: |
           if [ -f "./gradlew" ]; then chmod +x ./gradlew; fi
 
       - name: Build debug APK
+        working-directory: ${{ steps.locate.outputs.project_dir }}
         run: |
           if [ -f "./gradlew" ]; then
             ./gradlew assembleDebug --stacktrace
@@ -40,5 +57,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: nebula-player-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
+          path: ${{ steps.locate.outputs.project_dir }}/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
